@@ -36,6 +36,7 @@ struct TestResult {
     uint64_t cycles = 0;
     std::string got;
     bool cmp = false;
+    std::string expectation = "";
 };
 
 struct TestCase {
@@ -49,6 +50,17 @@ struct TestRoot {
     std::vector<InjectorRow> input;
 
     std::array<TestCase, 10> tests;
+};
+
+struct BTest {
+    uint16_t size;
+    uint16_t target;
+    std::vector<TestVal> solutions;
+    std::vector<uint8_t> answer;
+};
+struct TestVal {
+    uint16_t index1;
+    uint16_t index2;
 };
 
 static constexpr const char* ROOT_NAMES[] = {
@@ -551,6 +563,8 @@ private:
     std::thread runThread;
     std::atomic<bool> temp{true};
 
+    Btest corrects;
+
     // --------------------------------------------------------
     // Injection application
     // --------------------------------------------------------
@@ -626,6 +640,8 @@ private:
             result.got = "MMU unavailable";
             return result;
         }
+
+        if (
 
         for (const auto& expectation : expectations) {
             uint32_t address = 0;
@@ -881,6 +897,33 @@ private:
         cancelRequested = false;
 
         regiskey = emu->IsPaused();
+
+        if (selectedRoot==1) {
+            for (const auto& injection : customInjections) {
+                if (injection.name == activeTestName) {
+                    for (const InjectionPair pair : injection.pairs) {
+                        if (pair.address_value == 0xd702) {
+                            char* idk = nullptr;
+                            corrects.size = (static_cast<uint8_t>(pair.data_bytes[1]) << 8) | static_cast<uint8_t>(pair.data_bytes[0]);
+                            corrects.target = (static_cast<uint8_t>(pair.data_bytes[5]) << 8) | static_cast<uint8_t>(pair.data_bytes[4]);
+                        } else continue;
+                        if (pair.address_value == 0xe3d4) {
+                            corrects.answers = pair.data_bytes;
+                        }
+                        for (uint16_t i = 0;i < corrects.size;++i) {
+                          for (uint16_t j = 0;j < corrects.size; ++j) {
+                            try {
+                                if (corrects.answers[i]+corrects.answers[j] == corrects.target) {
+                                    corrects.solutions.push_back({i,j});
+                                }
+                            } catch (...) {}
+                          }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
 
         RegisterHooks();
 
@@ -1378,12 +1421,23 @@ public:
 
         RenderTestResult(root, test);
 
-        ImGui::Text("Expectations");
-
-        RenderInjectorRows(
-            test.expectations,
-            "Expectations"
-        );
+        if (selectedRoot!=1) {
+            ImGui::Text("Expectations");
+    
+            RenderInjectorRows(
+                test.expectations,
+                "Expectations"
+            );
+        } else {
+            ImGui::Text(test.expectation.size() != 0 ? "Implemented in code" : "Expectations list:")
+            ImGui::InputTextMultiline(
+                "##expectation",
+                test.expectation.data(),
+                test.expectation.size() + 1,
+                ImVec2(-1, 100),
+                ImGuiInputTextFlags_ReadOnly
+            );
+        }
     }
 };
 
